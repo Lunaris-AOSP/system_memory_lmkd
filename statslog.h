@@ -117,8 +117,7 @@ size_t lmkd_pack_set_kill_occurred(LMK_KILL_OCCURRED_PACKET packet,
 /**
  * Reads memory stats used to log the statsd atom. Returns non-null ptr on success.
  */
-struct memory_stat *stats_read_memory_stat(bool per_app_memcg, int pid, uid_t uid,
-                                           int64_t rss_bytes, int64_t swap_bytes);
+struct memory_stat *stats_read_memory_stat(int pid, int64_t rss_bytes, int64_t swap_bytes);
 
 /**
  * Registers a process taskname by pid, while it is still alive.
@@ -146,8 +145,7 @@ lmkd_pack_set_kill_occurred(LMK_KILL_OCCURRED_PACKET packet __unused,
     return -EINVAL;
 }
 
-static inline struct memory_stat *stats_read_memory_stat(bool per_app_memcg __unused,
-                                    int pid __unused, uid_t uid __unused,
+static inline struct memory_stat *stats_read_memory_stat(int pid __unused,
                                     int64_t rss_bytes __unused, int64_t swap_bytes __unused) {
     return NULL;
 }

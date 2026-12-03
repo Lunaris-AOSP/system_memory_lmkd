@@ -22,8 +22,6 @@
 #include <statslog.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/endian.h>
 #include <sys/param.h>
 #include <sys/uio.h>
@@ -32,7 +30,6 @@
 
 #include <string>
 
-#include <android-base/stringify.h>
 #include <lmkd.h>
 #include <processgroup/processgroup.h>
 
@@ -84,62 +81,6 @@ static struct proc* pid_lookup(int pid) {
     return procp;
 }
 
-static void memory_stat_parse_line(const char* line, struct memory_stat* mem_st) {
-    char key[MAX_TASKNAME_LEN + 1];
-    int64_t value;
-
-    if (sscanf(line, "%" STRINGIFY(MAX_TASKNAME_LEN) "s  %" SCNd64 "", key, &value) != 2) {
-        return;
-    }
-
-    if (strcmp(key, "total_") < 0) {
-        return;
-    }
-
-    if (memcg_version() == MemcgVersion::kV2) {
-        if (!strcmp(key, "pgfault"))
-            mem_st->pgfault = value;
-        else if (!strcmp(key, "pgmajfault"))
-            mem_st->pgmajfault = value;
-        else if (!strcmp(key, "file"))
-            mem_st->cache_in_bytes = value;
-        return;
-    }
-
-    if (!strcmp(key, "total_pgfault"))
-        mem_st->pgfault = value;
-    else if (!strcmp(key, "total_pgmajfault"))
-        mem_st->pgmajfault = value;
-    else if (!strcmp(key, "total_rss"))
-        mem_st->rss_in_bytes = value;
-    else if (!strcmp(key, "total_cache"))
-        mem_st->cache_in_bytes = value;
-    else if (!strcmp(key, "total_swap"))
-        mem_st->swap_in_bytes = value;
-}
-
-static int memory_stat_from_cgroup(struct memory_stat* mem_st, int pid, uid_t uid __unused) {
-    std::string path;
-    if (!CgroupGetAttributePathForTask("MemStats", pid, &path)) {
-        ALOGE("Querying MemStats path failed");
-        return -1;
-    }
-
-    FILE* fp = fopen(path.c_str(), "r");
-
-    if (fp == NULL) {
-        return -1;
-    }
-
-    char buf[LINE_MAX];
-    while (fgets(buf, LINE_MAX, fp) != NULL) {
-        memory_stat_parse_line(buf, mem_st);
-    }
-    fclose(fp);
-
-    return 0;
-}
-
 static int memory_stat_from_procfs(struct memory_stat* mem_st, int pid) {
     char path[PATH_MAX];
     char buffer[PROC_STAT_BUFFER_SIZE];
@@ -175,22 +116,12 @@ static int memory_stat_from_procfs(struct memory_stat* mem_st, int pid) {
     return 0;
 }
 
-struct memory_stat *stats_read_memory_stat(bool per_app_memcg, int pid, uid_t uid,
-                                           int64_t rss_bytes, int64_t swap_bytes) {
+struct memory_stat *stats_read_memory_stat(int pid, int64_t rss_bytes, int64_t swap_bytes) {
     static struct memory_stat mem_st = {};
     if (!enable_stats_log) {
         return NULL;
     }
 
-    if (per_app_memcg) {
-        if (memory_stat_from_cgroup(&mem_st, pid, uid) == 0) {
-            if (memcg_version() == MemcgVersion::kV2) {
-                mem_st.rss_in_bytes = rss_bytes;
-                mem_st.swap_in_bytes = swap_bytes;
-            }
-            return &mem_st;
-        }
-    }
     if (memory_stat_from_procfs(&mem_st, pid) == 0) {
         mem_st.rss_in_bytes = rss_bytes;
         mem_st.swap_in_bytes = swap_bytes;
