@@ -130,6 +130,8 @@
 /* ro.lmk.thrashing_limit property defaults */
 #define DEF_THRASHING_LOWRAM 30
 #define DEF_THRASHING 100
+/* ro.lmk.thrashing_limit_critical property defaults */
+#define DEF_THRASHING_CRITICAL 300
 /* ro.lmk.thrashing_limit_decay property defaults */
 #define DEF_THRASHING_DECAY_LOWRAM 50
 #define DEF_THRASHING_DECAY 10
@@ -2988,7 +2990,7 @@ update_watermarks:
         kill_reason = PRESSURE_AFTER_KILL;
         strncpy(kill_desc, "min watermark is breached even after kill", sizeof(kill_desc));
         kill_desc[sizeof(kill_desc) - 1] = '\0';
-    } else if (level == VMPRESS_LEVEL_CRITICAL && events != 0) {
+    } else if (level == VMPRESS_LEVEL_CRITICAL && events != 0 && wmark <= WMARK_HIGH) {
         /*
          * Device is too busy reclaiming memory which might lead to ANR.
          * Critical level is triggered when PSI complete stall (all tasks are blocked because
@@ -3055,7 +3057,7 @@ update_watermarks:
         kill_reason = DIRECT_RECL_STUCK;
         snprintf(kill_desc, sizeof(kill_desc), "device is stuck in direct reclaim (%ldms > %dms)",
                  direct_reclaim_duration_ms, direct_reclaim_threshold_ms);
-    } else if (check_filecache) {
+    } else if (check_filecache && wmark <= WMARK_HIGH) {
         int64_t file_lru_kb = (vs.field.nr_inactive_file + vs.field.nr_active_file) * page_k;
 
         if (file_lru_kb < filecache_min_kb) {
@@ -4187,7 +4189,7 @@ static bool update_props() {
     thrashing_limit_decay_pct = clamp(0, 100, GET_LMK_PROPERTY(int32, "thrashing_limit_decay",
         low_ram_device ? DEF_THRASHING_DECAY_LOWRAM : DEF_THRASHING_DECAY));
     thrashing_critical_pct = std::max(
-            0, GET_LMK_PROPERTY(int32, "thrashing_limit_critical", thrashing_limit_pct * 3));
+            0, GET_LMK_PROPERTY(int32, "thrashing_limit_critical", DEF_THRASHING_CRITICAL));
     swap_util_max = clamp(0, 100, GET_LMK_PROPERTY(int32, "swap_util_max", 100));
     filecache_min_kb = GET_LMK_PROPERTY(int64, "filecache_min_kb", 0);
     stall_limit_critical = GET_LMK_PROPERTY(int64, "stall_limit_critical", 100);
