@@ -17,6 +17,7 @@
 #define LOG_TAG "lowmemorykiller"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <pwd.h>
 #include <sched.h>
@@ -3804,6 +3805,30 @@ static bool init_reaper() {
     return true;
 }
 
+static void expand_fd_table(unsigned short num_fds) {
+    if (num_fds == 0) {
+        return;
+    }
+
+    int target_fd = num_fds - 1;
+
+    if (fcntl(target_fd, F_GETFD) != -1) {
+        return;
+    }
+
+    int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (fd != -1) {
+        if (fd < target_fd) {
+            if (dup2(fd, target_fd) != -1) {
+                close(target_fd);
+            }
+        }
+        close(fd);
+    } else {
+        ALOGW("Could not expand fdtable to %u: %s", num_fds, strerror(errno));
+    }
+}
+
 static int init(void) {
     static struct event_handler_info kernel_poll_hinfo = { 0, kernel_event_handler };
     struct reread_data file_data = {
@@ -3818,6 +3843,8 @@ static int init(void) {
     // Initialize page size
     pagesize = getpagesize();
     page_k = pagesize / 1024;
+
+    expand_fd_table(2048);
 
     epollfd = epoll_create(MAX_EPOLL_EVENTS);
     if (epollfd == -1) {
