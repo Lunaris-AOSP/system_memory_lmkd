@@ -1211,7 +1211,9 @@ static void register_oom_adj_proc(const struct lmk_procprio& proc, struct ucred*
 
         procp = static_cast<struct proc*>(calloc(1, sizeof(struct proc)));
         if (!procp) {
-            // Oh, the irony.  May need to rebuild our state.
+            if (pidfd >= 0) {
+                close(pidfd);
+            }
             return;
         }
 
@@ -2268,6 +2270,10 @@ static struct proc *proc_adj_prev(int oomadj, int pid) {
     struct adjslot_list *head = &procadjslot_list[ADJTOSLOT(oomadj)];
     struct adjslot_list *curr = adjslot_tail(&procadjslot_list[ADJTOSLOT(oomadj)]);
 
+    if (!curr) {
+        return NULL;
+    }
+
     while (curr != head) {
         if (((struct proc *)curr)->pid == pid) {
             return (struct proc *)curr->prev;
@@ -2634,11 +2640,8 @@ static int find_and_kill_process(int min_score_adj, struct kill_info *ki, union 
 
             killed_size = kill_one_process(procp, min_score_adj, ki, mi, wi, tm, pd);
             if (killed_size >= 0) {
-                break;
+                return killed_size;
             }
-        }
-        if (killed_size) {
-            break;
         }
     }
 
